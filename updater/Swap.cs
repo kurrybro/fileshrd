@@ -17,7 +17,9 @@ static class Swap {
     static bool Equal(string x, string y) { return String.Equals(x,y,StringComparison.OrdinalIgnoreCase); }
     static Process Start(string path, string args) {
         return Process.Start(new ProcessStartInfo(path,args) {
-            WorkingDirectory = Path.GetDirectoryName(path), UseShellExecute = false
+            // Do not attach the restarted process to a console that may be closing.
+            WorkingDirectory = Path.GetDirectoryName(path), UseShellExecute = false,
+            CreateNoWindow = true
         });
     }
     static void Replace(string source, string destination, string backup) {
