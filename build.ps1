@@ -3,7 +3,8 @@ param(
     [switch] $Test,
     [switch] $Media,
     [switch] $Live,
-    [string] $ToolHome
+    [string] $ToolHome,
+    [string] $Version
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -18,10 +19,10 @@ foreach ($assembly in 'System.Web','System.Web.Extensions','System.IO.Compressio
 foreach ($assembly in 'PresentationCore','PresentationFramework','WindowsBase') {
     $flags += "/r:$framework\WPF\$assembly.dll"
 }
-$resources = @('/win32manifest:src\App.manifest','/win32icon:src\wave.ico',
-    '/resource:src\Main.xaml,Main.xaml','/resource:LICENSE,LICENSE','/resource:CREDITS.txt,CREDITS.txt')
+$resources = @('/win32manifest:build\App.manifest','/win32icon:src\wave.ico',
+    '/resource:src\Main.xaml,Main.xaml','/resource:LICENSE,LICENSE','/resource:CREDITS.txt,CREDITS.txt','/resource:build\Swap.exe,Swap.exe')
 
-function Invoke-WavekeepStep {
+function Invoke-FileshrdStep {
     param([string] $FilePath, [string[]] $Arguments)
     & $FilePath @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$FilePath exited with code $LASTEXITCODE" }
@@ -30,32 +31,48 @@ function Invoke-WavekeepStep {
 Push-Location -LiteralPath $PSScriptRoot
 try {
     New-Item -ItemType Directory -Force -Path build,dist | Out-Null
-    $sources = @(Get-ChildItem -LiteralPath src -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
-    Invoke-WavekeepStep $compiler ($flags + $resources + @('/t:winexe','/out:dist\Wavekeep.exe','/main:Wavekeep.Program') + $sources)
+    if (!$Version) { $Version = (Get-Content -LiteralPath VERSION -Raw).Trim() }
+    if ($Version -cnotmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z') {
+        throw 'Enter a three-part version like 2.1.0'
+    }
+    foreach ($component in $Version.Split('.')) {
+        if ([int]$component -gt 65534) { throw 'Version components cannot exceed 65534' }
+    }
+    "[assembly:System.Reflection.AssemblyVersion(""$Version.0"")]" | Set-Content build\Version.cs -Encoding ascii
+    $manifest = Get-Content -Raw -LiteralPath src\App.manifest
+    $manifest.Replace('assemblyIdentity version="0.0.0.0"', "assemblyIdentity version=""$Version.0""") |
+        Set-Content build\App.manifest -Encoding utf8
+    $worker = @('/t:winexe','/r:System.Windows.Forms.dll','updater\Swap.cs')
+    Invoke-FileshrdStep $compiler ($flags + @('/out:build\Swap.exe') + $worker)
+    $sources = @('build\Version.cs') + @(Get-ChildItem -LiteralPath src -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
+    Invoke-FileshrdStep $compiler ($flags + $resources + @('/t:winexe','/out:dist\fileshrd.exe','/main:Fileshrd.Program') + $sources)
+    $fileVersion = [Reflection.AssemblyName]::GetAssemblyName("$PSScriptRoot\dist\fileshrd.exe").Version
+    if ($fileVersion.ToString(3) -ne $Version) { throw 'Version mismatch in compiled app' }
     Copy-Item -LiteralPath LICENSE,CREDITS.txt -Destination dist -Force
-    $checksum = (Get-FileHash -LiteralPath dist\Wavekeep.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$checksum  Wavekeep.exe" | Set-Content -LiteralPath dist\SHA256SUMS -Encoding ascii
-    Write-Output "Built dist\Wavekeep.exe ($checksum)"
+    $checksum = (Get-FileHash -LiteralPath dist\fileshrd.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$checksum  fileshrd.exe" | Set-Content -LiteralPath dist\SHA256SUMS -Encoding ascii
+    Write-Output "Built dist\fileshrd.exe ($checksum)"
 
     if ($Test -or $Media -or $Live) {
-        $checks = @('/t:exe','/out:build\InterfaceTests.exe','/main:Wavekeep.InterfaceTests','tests\InterfaceTests.cs')
-        Invoke-WavekeepStep $compiler ($flags + $resources + $checks + $sources)
-        $checks = @('/t:exe','/out:build\EngineTests.exe','/main:Wavekeep.EngineTests','tests\EngineTests.cs')
-        Invoke-WavekeepStep $compiler ($flags + $checks + $sources)
-        $checks = @('/t:exe','/out:build\Setup.exe','/main:Wavekeep.Setup','tests\Setup.cs')
-        Invoke-WavekeepStep $compiler ($flags + $checks + $sources)
+        & "$PSScriptRoot\tests\UpdateTests.ps1" -Compiler $compiler -Flags $flags
+        $checks = @('/t:exe','/out:build\InterfaceTests.exe','/main:Fileshrd.InterfaceTests','tests\InterfaceTests.cs')
+        Invoke-FileshrdStep $compiler ($flags + $resources + $checks + $sources)
+        $checks = @('/t:exe','/out:build\EngineTests.exe','/main:Fileshrd.EngineTests','tests\EngineTests.cs')
+        Invoke-FileshrdStep $compiler ($flags + $checks + $sources)
+        $checks = @('/t:exe','/out:build\Setup.exe','/main:Fileshrd.Setup','tests\Setup.cs')
+        Invoke-FileshrdStep $compiler ($flags + $checks + $sources)
         if (!$ToolHome) { $ToolHome = Join-Path $PSScriptRoot 'build\test-home' }
         $ToolHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ToolHome)
         Push-Location -LiteralPath build
         try {
-            Invoke-WavekeepStep '.\EngineTests.exe' @('unit')
-            Invoke-WavekeepStep '.\InterfaceTests.exe' @()
+            Invoke-FileshrdStep '.\EngineTests.exe' @('unit')
+            Invoke-FileshrdStep '.\InterfaceTests.exe' @()
             if ($Media -or $Live) {
-                Invoke-WavekeepStep '.\Setup.exe' @($ToolHome)
+                Invoke-FileshrdStep '.\Setup.exe' @($ToolHome)
                 $fixtures = Join-Path 'fixtures' ([guid]::NewGuid().ToString('N'))
-                Invoke-WavekeepStep '.\EngineTests.exe' @($fixtures,(Join-Path $ToolHome 'tools-2'))
+                Invoke-FileshrdStep '.\EngineTests.exe' @($fixtures,(Join-Path $ToolHome 'tools-2'))
             }
-            if ($Live) { Invoke-WavekeepStep '.\InterfaceTests.exe' @($ToolHome) }
+            if ($Live) { Invoke-FileshrdStep '.\InterfaceTests.exe' @($ToolHome) }
         } finally { Pop-Location }
     }
 } finally { Pop-Location }

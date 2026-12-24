@@ -6,13 +6,14 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Wavekeep {
+namespace Fileshrd {
     // The public build contains no third-party executables. Pin downloads and the
     // extracted files separately so a partial install can be resumed safely.
     static class Tools {
         internal static string Home = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wavekeep");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "fileshrd");
         internal static string Bin { get { return Path.Combine(Home, "tools-2"); } }
+        internal static string PreviousHome { get { return Path.Combine(Path.GetDirectoryName(Home), "Wavekeep"); } }
         internal static bool Ready {
             get {
                 return new[] {"yt-dlp.exe","ffprobe.exe","ffmpeg.exe","deno.exe"}
@@ -102,10 +103,16 @@ namespace Wavekeep {
         }
 
         static void ReuseVerified(string stage, string name, string hash) {
-            string old = Path.Combine(Home, "tools-1.0", name);
-            if (File.Exists(Path.Combine(Bin, name)) || !Matches(old, hash)) return;
-            File.Copy(old, Path.Combine(stage, name));
-            Install(stage, name, hash);
+            if (File.Exists(Path.Combine(Bin, name))) return;
+            foreach (var root in new[] { Home, PreviousHome }) {
+                foreach (var version in new[] { "tools-2", "tools-1.0" }) {
+                    string old = Path.Combine(root, version, name);
+                    if (!Matches(old, hash)) continue;
+                    File.Copy(old, Path.Combine(stage, name));
+                    Install(stage, name, hash);
+                    return;
+                }
+            }
         }
         static void Install(string stage, string name, string hash) {
             string from = Path.Combine(stage, name), to = Path.Combine(Bin, name);
@@ -115,7 +122,7 @@ namespace Wavekeep {
 
         internal static void Prepare(CancellationToken token, Action<string> report) {
             if (Ready) return;
-            using (var gate = new Mutex(false, @"Local\Wavekeep-Setup-v2")) {
+            using (var gate = new Mutex(false, @"Local\fileshrd-Setup-v2")) {
                 try {
                     while (!gate.WaitOne(150)) token.ThrowIfCancellationRequested();
                 } catch (AbandonedMutexException) { }

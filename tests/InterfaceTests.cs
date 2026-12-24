@@ -8,7 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace Wavekeep {
+namespace Fileshrd {
     class InterfaceTests {
         static View view;
         static Window win;
@@ -35,7 +35,7 @@ namespace Wavekeep {
             try {
                 view = new View(); win=view.Window;
                 view.SetupAccepted=true;
-                ((TextBlock)win.FindName("Destination")).Text=@"Music\Wavekeep";
+                ((TextBlock)win.FindName("Destination")).Text=@"Music\fileshrd";
                 win.WindowStartupLocation=WindowStartupLocation.Manual;
                 win.ShowInTaskbar=false; win.ShowActivated=false;
                 win.Left=-13000; win.Top=-13000; win.Opacity=0;
@@ -52,6 +52,14 @@ namespace Wavekeep {
                 if (!((RadioButton)win.FindName("Original")).IsChecked.GetValueOrDefault())
                     throw new Exception("Unexpected default format");
                 Press("Help"); Snapshot("help",1);
+                var version = Release.Current;
+                var newer = new Version(version.Major,version.Minor,version.Build+1,0);
+                view.Offer(new Release(newer, new String('0',64),1024));
+                Snapshot("update",1);
+                Press("Later");
+                if (((FrameworkElement)win.FindName("UpgradeCard")).Visibility != Visibility.Collapsed)
+                    throw new Exception("Update prompt was not postponed.");
+                view.Offer(null);
                 Press("Home"); Press("Navigate"); Snapshot("empty",1);
                 Press("New");
                 var url=(TextBox)win.FindName("LinksBox");

@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 
-namespace Wavekeep {
+namespace Fileshrd {
     // Launch programs directly and quote Windows command line arguments, including metadata.
     static class Runner {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr attr, string name);

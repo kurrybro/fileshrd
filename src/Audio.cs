@@ -7,7 +7,7 @@ using System.Threading;
 using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
-namespace Wavekeep {
+namespace Fileshrd {
     enum Format { Original, MP3, FLAC, WAV }
 
     sealed class Track {
@@ -164,7 +164,7 @@ namespace Wavekeep {
             cancel.ThrowIfCancellationRequested();
             if (folder.Length > 200) throw new PathTooLongException("Choose a shorter destination folder.");
             Directory.CreateDirectory(folder);
-            string dir = Path.Combine(Path.GetTempPath(), "Wavekeep-" + Guid.NewGuid().ToString("N"));
+            string dir = Path.Combine(Path.GetTempPath(), "fileshrd-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try {
                 string file = Download(track, dir);

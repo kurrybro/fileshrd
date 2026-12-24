@@ -14,23 +14,29 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using System.ComponentModel;
 
-[assembly:AssemblyTitle("Wavekeep")]
+[assembly:AssemblyTitle("fileshrd")]
 [assembly:AssemblyDescription("Save YouTube audio")]
-[assembly:AssemblyProduct("Wavekeep")]
-[assembly:AssemblyVersion("2.0.0.0")]
+[assembly:AssemblyProduct("fileshrd")]
 
 [assembly:AssemblyCompany("kurrybro")]
 [assembly:AssemblyCopyright("Copyright (c) 2026 kurrybro")]
-namespace Wavekeep {
+namespace Fileshrd {
     class Program {
         [STAThread]
-        public static void Main() {
+        public static void Main(string[] args) {
             try {
                 var app = new Application();
                 var view = new View();
+                EventHandler opened = null;
+                opened = (sender,e) => {
+                    view.Window.ContentRendered -= opened;
+                    Release.SignalLaunch(args);
+                    view.StartUpdateChecks();
+                };
+                view.Window.ContentRendered += opened;
                 app.Run(view.Window);
             } catch (Exception ex) {
-                MessageBox.Show(ex.GetBaseException().Message, "Wavekeep", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.GetBaseException().Message, "fileshrd", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }
@@ -48,7 +54,7 @@ namespace Wavekeep {
         public bool Pending { get { return State==State.Waiting || State==State.Active; } }
     }
 
-    internal sealed class View {
+    internal sealed partial class View {
         internal Window Window;
         readonly List<Entry> items = new List<Entry>();
         internal IEnumerable<Entry> Entries { get { return items; } }
@@ -63,7 +69,7 @@ namespace Wavekeep {
         TextBlock Label(string id) { return Find<TextBlock>(id); }
         void On(string name, Action action) { Btn(name).Click += (s,e) => action(); }
         void Show(string id, bool show) { Find<UIElement>(id).Visibility = show ? Visibility.Visible : Visibility.Collapsed; }
-        void Notice(string text) { MessageBox.Show(Window,text,"Wavekeep",MessageBoxButton.OK, MessageBoxImage.Information); }
+        void Notice(string text) { MessageBox.Show(Window,text,"fileshrd",MessageBoxButton.OK, MessageBoxImage.Information); }
         string Settings { get { return Path.Combine(Tools.Home,"preferences.txt"); } }
         void Remember() {
             try {
@@ -74,13 +80,16 @@ namespace Wavekeep {
         void Restore() {
             string music = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
             if (music=="") music=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Music");
-            folder = Path.Combine(music,"Wavekeep");
+            folder = Path.Combine(music,"fileshrd");
             format=Format.Original;
             try {
-                if (File.Exists(Settings)) {
-                    var prefs=File.ReadAllLines(Settings);
+                var prefsPath = File.Exists(Settings) ? Settings : Path.Combine(Tools.PreviousHome, "preferences.txt");
+                if (File.Exists(prefsPath)) {
+                    var prefs=File.ReadAllLines(prefsPath);
                     if (prefs.Length==2) {
-                        if (Path.IsPathRooted(prefs[0]) && prefs[0].Length<=200) folder=Path.GetFullPath(prefs[0]);
+                        if (Path.IsPathRooted(prefs[0]) && prefs[0].Length<=200 &&
+                            (prefsPath==Settings || !String.Equals(Path.GetFullPath(prefs[0]), Path.Combine(music,"Wavekeep"),
+                                StringComparison.OrdinalIgnoreCase))) folder=Path.GetFullPath(prefs[0]);
                         if (Enum.IsDefined(typeof(Format),prefs[1])) format=(Format)Enum.Parse(typeof(Format),prefs[1]);
                     }
                 }
@@ -175,17 +184,19 @@ namespace Wavekeep {
             };
             Window.Closing += Closing;
             Find<StackPanel>("Brand").MouseLeftButtonDown += (s,e)=>Window.DragMove();
+            InitializeUpdates();
             Navigate("Form");
             if(Tools.Ready) Label("UpdateStatus").Text="Audio tools are installed.";
             RefreshList();
         }
 
         void Closing(object sender, CancelEventArgs e) {
-            if(updating){ e.Cancel=true; Notice("Wait for the audio tools to finish updating before closing Wavekeep."); return; }
+            if(installing){ e.Cancel=true; return; }
+            if(updating){ e.Cancel=true; Notice("Wait for the audio tools to finish updating before closing fileshrd."); return; }
             if(!processing) return;
             e.Cancel=true;
             if(closing) return;
-            if(MessageBox.Show(Window,"Cancel pending downloads and close Wavekeep?","Wavekeep",
+            if(MessageBox.Show(Window,"Cancel pending downloads and close fileshrd?","fileshrd",
                 MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes) {
                 if(!processing) { e.Cancel=false; return; }
                 closing=true;
@@ -250,9 +261,10 @@ namespace Wavekeep {
             Btn("Update").IsEnabled=pending==0 && !updating;
             Btn("Update").ToolTip=pending>0?"Available when downloads finish":null;
             Btn("Save").IsEnabled=!updating;
+            RefreshUpdates();
         }
         void Submit() {
-            if (updating || closing) return;
+            if (updating || closing || installing) return;
             List<string> ids;
             try {ids=Links.Parse(input.Text);}
             catch(FormatException ex){ Warn(ex.Message); return; }
@@ -409,8 +421,8 @@ namespace Wavekeep {
         bool ConfirmSetup() {
             if (Tools.Ready || SetupAccepted) return true;
             SetupAccepted = MessageBox.Show(Window,
-                "Set up yt-dlp, Deno and FFmpeg?\n\nWavekeep can reuse verified files from version 1. It downloads missing tools from GitHub (up to 100 MB) and checks them before installing them under your Windows profile.",
-                "Set up Wavekeep", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+                "Set up yt-dlp, Deno and FFmpeg?\n\nfileshrd can reuse verified tools from earlier versions. It downloads missing tools from GitHub (up to 100 MB) and checks them before installing them under your Windows profile.",
+                "Set up fileshrd", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
             return SetupAccepted;
         }
         async void Update() {

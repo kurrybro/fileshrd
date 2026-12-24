@@ -2,7 +2,7 @@ using System;
 using System.Windows;
 using System.Runtime.InteropServices;
 
-namespace Wavekeep {
+namespace Fileshrd {
     // Native Windows folder picker, using the IFileDialog methods in COM vtable order.
     static class FolderDialog {
         [ComImport,Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")] class FileOpen { }

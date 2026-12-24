@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
-namespace Wavekeep {
+namespace Fileshrd {
     class Setup {
         static int Main(string[] args) {
             try {

@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Controls;
 
-namespace Wavekeep {
+namespace Fileshrd {
     static class Design {
         public static SolidColorBrush Brush(string value) {
             return new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));

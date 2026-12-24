@@ -1,0 +1,65 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New version without the v (first release 2.1.0, next 2.1.1)'
+        required: true
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fileshrd-releases
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    # A normal run prepares a draft for review. Also support a manually published
+    # stable tag if the repository allows adding assets after publication.
+    if: >-
+      github.repository == 'kurrybro/fileshrd' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease &&
+        !github.event.release.immutable && !contains(github.event.release.assets.*.name, 'fileshrd.exe')))
+    runs-on: windows-2025
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate version and test the release build
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { "v$env:INPUT_VERSION" } else { $env:RELEASE_TAG }
+          if ($tag -cnotmatch '^v(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\z') {
+            throw 'Use a three-part version such as 2.1.0. Release tags must start with v.'
+          }
+          ./build.ps1 -Test -Version $tag.Substring(1)
+          "FILESHRD_TAG=$tag" >> $env:GITHUB_ENV
+      - name: Attach Windows app and checksum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:FILESHRD_TAG
+          $files = @('dist/fileshrd.exe','dist/SHA256SUMS')
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $notes = 'Download fileshrd.exe for Windows 11 x64 and save it in a folder you can write to. This build is unsigned. First setup may download about 100 MB of audio tools.'
+            gh release create $tag @files --draft --target $env:GITHUB_SHA --title "fileshrd $tag" --notes $notes
+          } else {
+            gh release upload $tag @files
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not attach the release files. Check the release tag and repository permissions.' }
+          "Open [Releases]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases) to review the files for $tag." >> $env:GITHUB_STEP_SUMMARY

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Web;
 
-namespace Wavekeep {
+namespace Fileshrd {
     static class Links {
         public static string Id(string input) {
             string s = input.Trim();

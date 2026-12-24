@@ -1,13 +1,13 @@
-Wavekeep 2.0
+fileshrd
 Project maintained by @kurrybro
 https://github.com/kurrybro
 
-The Wavekeep application, interface and artwork are covered by the MIT
+The fileshrd application, interface and artwork are covered by the MIT
 License in LICENSE. The Windows executable embeds both files.
 
 Independent command-line programs
 
-Wavekeep downloads the following tools separately after confirmation.
+fileshrd downloads the following tools separately after confirmation.
 Each project retains its own authorship and licensing. The list below
 describes the initial versions. The optional yt-dlp updater may install
 a newer release.
@@ -33,4 +33,4 @@ https://www.gyan.dev/ffmpeg/builds/
 https://github.com/FFmpeg/FFmpeg/tree/74e4393595
 https://www.gnu.org/licenses/gpl-3.0.html
 
-Wavekeep is an independent project. YouTube is a trademark of Google LLC.
+fileshrd is an independent project. YouTube is a trademark of Google LLC.
