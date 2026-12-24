@@ -1,0 +1,36 @@
+Wavekeep 2.0
+Project maintained by @kurrybro
+https://github.com/kurrybro
+
+The Wavekeep application, interface and artwork are covered by the MIT
+License in LICENSE. The Windows executable embeds both files.
+
+Independent command-line programs
+
+Wavekeep downloads the following tools separately after confirmation.
+Each project retains its own authorship and licensing. The list below
+describes the initial versions. The optional yt-dlp updater may install
+a newer release.
+
+yt-dlp 2026.12.12
+Authors and contributors of yt-dlp and youtube-dl
+https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12
+The source is under the Unlicense. The Windows executable also includes
+dependencies under separate licenses, including GPL components.
+https://github.com/yt-dlp/yt-dlp/blob/2026.12.12/LICENSE
+https://github.com/yt-dlp/yt-dlp/blob/2026.12.12/THIRD_PARTY_LICENSES.txt
+
+Deno 2.9.10
+Deno authors and contributors, MIT License
+https://github.com/denoland/deno/releases/tag/v2.9.10
+https://github.com/denoland/deno/blob/v2.9.10/LICENSE.md
+
+FFmpeg and ffprobe 9.1
+FFmpeg developers and contributors
+Windows Essentials build by Gyan Doshi, GPL v3
+https://github.com/GyanD/codexffmpeg/releases/tag/9.1
+https://www.gyan.dev/ffmpeg/builds/
+https://github.com/FFmpeg/FFmpeg/tree/74e4393595
+https://www.gnu.org/licenses/gpl-3.0.html
+
+Wavekeep is an independent project. YouTube is a trademark of Google LLC.
