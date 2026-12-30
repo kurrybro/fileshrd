@@ -152,10 +152,10 @@
      </StackPanel>
     </Grid>
     <StackPanel Name="Form" Margin="41,39,41,0">
-     <TextBlock Style="{StaticResource Heading}" Text="YouTube to audio"/>
-     <TextBlock Style="{StaticResource Sub}" Text="Choose a format and save audio directly to your computer." FontSize="15" Margin="1,4,0,0"/>
+     <TextBlock Style="{StaticResource Heading}" Text="Audio converter"/>
+     <TextBlock Style="{StaticResource Sub}" Text="Save audio from YouTube videos and downloadable SoundCloud tracks." FontSize="15" Margin="1,4,0,0"/>
      <Grid Margin="0,28,0,10">
-      <TextBlock Style="{StaticResource Label}" Text="Video links"/>
+      <TextBlock Style="{StaticResource Label}" Text="Links"/>
       <TextBlock HorizontalAlignment="Right" Style="{StaticResource Sub}" FontSize="13" Text="One link per line"/>
      </Grid>
      <Border Name="LinkBorder" BorderThickness="1" Background="#191C1A" CornerRadius="12" BorderBrush="#383E3A" Height="103">
@@ -163,8 +163,8 @@
        <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
        <Path Style="{StaticResource Icon}" Stroke="#929D97" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,7,0,0"
         Data="M8.5 5.5 L10.5 3.5 A5 5 0 0 1 17.5 10.5 L15.5 12.5 M12.5 15.5 L10.5 17.5 A5 5 0 0 1 3.5 10.5 L5.5 8.5 M7.5 13.5 L13.5 7.5"/>
-       <TextBlock Name="Placeholder" Grid.Column="1" Margin="3,6,0,0" Text="Paste a YouTube link here" FontSize="15" Foreground="#909994" IsHitTestVisible="False"/>
-       <TextBox Foreground="#F5F7F5" SelectionBrush="#2C8051" Name="LinksBox" Grid.Column="1" MaxLength="65536" FontSize="15" Background="#191C1A" CaretBrush="#54F58B" BorderThickness="0" Padding="1,6,0,0" AcceptsReturn="True" TextWrapping="NoWrap" SpellCheck.IsEnabled="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Hidden" AutomationProperties.Name="YouTube video links">
+       <TextBlock Name="Placeholder" Grid.Column="1" Margin="3,6,0,0" Text="Paste a YouTube or SoundCloud link here" FontSize="15" Foreground="#909994" IsHitTestVisible="False"/>
+       <TextBox Foreground="#F5F7F5" SelectionBrush="#2C8051" Name="LinksBox" Grid.Column="1" MaxLength="65536" FontSize="15" Background="#191C1A" CaretBrush="#54F58B" BorderThickness="0" Padding="1,6,0,0" AcceptsReturn="True" TextWrapping="NoWrap" SpellCheck.IsEnabled="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Hidden" AutomationProperties.Name="YouTube video or SoundCloud track links">
         <TextBox.Template><ControlTemplate TargetType="TextBox"><Border Background="Transparent"><ScrollViewer Name="PART_ContentHost" Focusable="False"/></Border></ControlTemplate></TextBox.Template>
        </TextBox>
        <Button Grid.Column="2" Name="Paste" VerticalAlignment="Top" Margin="9,0,0,0" Padding="13,8" ToolTip="Add clipboard links">
@@ -221,7 +221,7 @@
      <StackPanel Grid.Row="1" Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center">
       <Viewbox Width="32" Height="32"><Path Stroke="#54F58B" Style="{StaticResource Icon}" Data="{StaticResource Download}"/></Viewbox>
       <TextBlock Text="No downloads yet" FontWeight="SemiBold" FontSize="19" HorizontalAlignment="Center" Margin="0,15,0,4"/>
-      <TextBlock Style="{StaticResource Sub}" Text="Add a YouTube link to save your first file."/>
+      <TextBlock Style="{StaticResource Sub}" Text="Add a YouTube or SoundCloud link to save your first file."/>
      </StackPanel>
      <ScrollViewer Grid.Row="1" Name="QueueScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Queue"/></ScrollViewer>
      <Grid Grid.Row="2" Margin="0,16,0,0">
@@ -266,7 +266,7 @@
       </CheckBox>
       <TextBlock Name="AppStatus" Foreground="#96DCA9" TextWrapping="Wrap" FontSize="13" Height="36" Text="You’ll be asked before fileshrd restarts."/>
       <TextBlock Style="{StaticResource Label}" Text="Saving audio" Margin="0,3,0,5"/>
-      <TextBlock Style="{StaticResource Sub}" LineHeight="21" Text="Paste one public video link per line and press Ctrl+Enter. A playlist link with a video saves that video only. Live streams and sign-in requests are unsupported."/>
+      <TextBlock Style="{StaticResource Sub}" LineHeight="21" Text="Paste one link per line and press Ctrl+Enter. For SoundCloud, the creator must enable downloads. If prompted, use Download file on SoundCloud, then Choose file here."/>
       <TextBlock Style="{StaticResource Label}" Margin="0,17,0,5" Text="Audio tools"/>
       <TextBlock Style="{StaticResource Sub}" LineHeight="21" Text="fileshrd uses yt-dlp, Deno and FFmpeg. Setup checks each download from GitHub. If public links stop working, try updating yt-dlp separately."/>
       <Grid Margin="0,13,0,0">

@@ -30,6 +30,20 @@ namespace Fileshrd {
         }
         [STAThread]
         static int Main(string[] args) {
+            // Act as an offline command-line fixture when launched from the test tool folder.
+            if (args.Contains("--no-plugin-dirs")) {
+                if (args.Contains("download") && args.Last().EndsWith("/studio/sample-two")) {
+                    File.WriteAllText("input.wav","fixture");
+                    Console.WriteLine("WKTI\"Second sample\"");
+                    return 0;
+                }
+                Console.Error.WriteLine("ERROR: Requested format is not available.");
+                return 1;
+            }
+            if (args.Contains("-show_entries")) {
+                Console.WriteLine("codec_name=pcm_s24le\nformat_name=wav\nduration=2.0");
+                return 0;
+            }
             Tools.Home=Path.GetFullPath("sandbox-"+Guid.NewGuid().ToString("N").Substring(0,8));
             var app = new Application();
             try {
@@ -42,6 +56,37 @@ namespace Fileshrd {
                 win.ContentRendered += Start;
                 return app.Run(win);
             } catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+
+        static async Task WaitForQueue() {
+            var deadline=DateTime.UtcNow.AddSeconds(15);
+            while(view.Entries.Any(i=>i.Pending) && DateTime.UtcNow<deadline) await Task.Delay(50);
+            if (view.Entries.Any(i=>i.Pending)) throw new Exception("Offline queue timed out");
+        }
+        static async Task SoundCloudQueue(TextBox url) {
+            var bin=Directory.CreateDirectory(Tools.Bin).FullName;
+            foreach (string exe in new[]{"ffmpeg.exe","ffprobe.exe","yt-dlp.exe","deno.exe"})
+                File.Copy(typeof(InterfaceTests).Assembly.Location,Path.Combine(bin,exe));
+            var destination=Directory.CreateDirectory(Path.Combine(Tools.Home,"music")).FullName;
+            typeof(View).GetMethod("SetFolder",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .Invoke(view,new object[]{destination});
+            url.Text="https://soundcloud.com/studio/sample-one\nhttps://soundcloud.com/studio/sample-two";
+            if(!((TextBlock)win.FindName("Footer")).Text.Contains("Download file")) throw new Exception("Missing creator guidance");
+            Press("Save");
+            await WaitForQueue();
+            var first=view.Entries.First();
+            if (first.State!=State.NeedsFile || first.Other.Content.ToString()!="Open track" ||
+                first.Action.Content.ToString()!="Choose file" || view.Entries.Last().State!=State.Saved)
+                throw new Exception("SoundCloud handoff blocked the queue");
+            Snapshot("soundcloud",1);
+            string source=Path.Combine(Tools.Home,"Sample one.wav");
+            File.WriteAllText(source,"fixture");
+            view.QueueFile(first,source);
+            await WaitForQueue();
+            if(first.State!=State.Saved || !File.Exists(source) || Directory.GetFiles(destination).Length!=2)
+                throw new Exception("SoundCloud file handoff failed");
+            Press("Clear"); Press("New");
+            Console.WriteLine("SoundCloud handoff, queue continuation and import passed");
         }
 
         static async void Start(object s,EventArgs e) {
@@ -66,6 +111,7 @@ namespace Fileshrd {
                 url.Text="https://www.youtube.com/watch?v=DTi8wZ1a1TA\nhttps://youtu.be/DTi8wZ1a1TA?si=test\nhttps://example.com/12345678901";
                 Press("Save"); Snapshot("invalid",1);
                 if(view.Entries.Any()) throw new Exception("Invalid entry should prevent submitting.");
+                await SoundCloudQueue(url);
                 if(Environment.GetCommandLineArgs().Length>1){
                     Tools.Home=Path.GetFullPath(Environment.GetCommandLineArgs()[1]);
                     var destination=Directory.CreateDirectory(Path.Combine(Tools.Home,"music-"+Guid.NewGuid().ToString("N"))).FullName;

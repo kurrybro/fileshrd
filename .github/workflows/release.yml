@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'New version without the v (first release 2.1.0, next 2.1.1)'
+        description: 'New version without the v (for example, 2.2.1)'
         required: true
         type: string
   release:

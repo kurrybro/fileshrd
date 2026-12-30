@@ -33,4 +33,5 @@ https://www.gyan.dev/ffmpeg/builds/
 https://github.com/FFmpeg/FFmpeg/tree/74e4393595
 https://www.gnu.org/licenses/gpl-3.0.html
 
-fileshrd is an independent project. YouTube is a trademark of Google LLC.
+fileshrd is independent of YouTube and SoundCloud.
+YouTube is a trademark of Google LLC.

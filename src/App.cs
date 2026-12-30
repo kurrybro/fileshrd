@@ -15,18 +15,32 @@ using System.Windows.Threading;
 using System.ComponentModel;
 
 [assembly:AssemblyTitle("fileshrd")]
-[assembly:AssemblyDescription("Save YouTube audio")]
+[assembly:AssemblyDescription("Save audio from YouTube and SoundCloud")]
 [assembly:AssemblyProduct("fileshrd")]
 
 [assembly:AssemblyCompany("kurrybro")]
 [assembly:AssemblyCopyright("Copyright (c) 2026 kurrybro")]
 namespace Fileshrd {
     class Program {
+        static void UseSecondMonitor(Window window) {
+            var monitor = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(screen => !screen.Primary);
+            if (monitor == null) return;
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Loaded += (s,e) => {
+                var area = monitor.WorkingArea;
+                var transform = PresentationSource.FromVisual(window).CompositionTarget.TransformFromDevice;
+                var center = transform.Transform(new Point(area.Left + area.Width / 2.0, area.Top + area.Height / 2.0));
+                window.Left = center.X - window.ActualWidth / 2;
+                window.Top = center.Y - window.ActualHeight / 2;
+            };
+        }
+
         [STAThread]
         public static void Main(string[] args) {
             try {
                 var app = new Application();
                 var view = new View();
+                if (args.Contains("--second-monitor")) UseSecondMonitor(view.Window);
                 EventHandler opened = null;
                 opened = (sender,e) => {
                     view.Window.ContentRendered -= opened;
@@ -40,7 +54,7 @@ namespace Fileshrd {
             }
         }
     }
-    internal enum State { Waiting, Active, Saved, Failed, Cancelled }
+    internal enum State { Waiting, Active, NeedsFile, Saved, Failed, Cancelled }
     internal sealed class Entry {
         public Track Track;
         public string Folder;
@@ -100,7 +114,7 @@ namespace Fileshrd {
         }
         void RefreshFormat() {
             string[] hints = {
-                "Keeps the best available audio as it is, usually in an Opus or M4A file.",
+                "Keeps the original SoundCloud file or the best available YouTube audio.",
                 "Plays on most devices. Converting to MP3 can lose some audio detail.",
                 "Stores decoded audio in less space than WAV. Source quality still sets the limit.",
                 "Uncompressed audio for editing. WAV files use the most disk space."
@@ -116,7 +130,7 @@ namespace Fileshrd {
             try {
                 string path=FolderDialog.Pick(Window,Directory.Exists(folder)?folder:Path.GetDirectoryName(folder));
                 if(path==null) return;
-                if(path.Length>200){ Notice("Choose a shorter folder path so there’s room for the video title."); return; }
+                if(path.Length>200){ Notice("Choose a shorter folder path so there’s room for the title."); return; }
                 SetFolder(path); Remember();
             } catch (Exception ex) { Notice(ex.Message); }
         }
@@ -134,6 +148,31 @@ namespace Fileshrd {
                     "/select,\""+path+"\""){UseShellExecute=false});
                 else Process.Start(new ProcessStartInfo(path){UseShellExecute=true});
             } catch (Exception ex) { Notice("Couldn’t open this audio file. Try opening its folder instead.\n\n"+ex.Message); }
+        }
+
+        void OpenTrack(Entry item) {
+            try {
+                string url = item.Track.Id;
+                if (!Links.IsSoundCloud(url) || Links.Id(url) != url) return;
+                Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+            } catch (Exception ex) { Notice("Couldn’t open SoundCloud.\n\n"+ex.Message); }
+        }
+
+        void ChooseSource(Entry item) {
+            var dialog = new Microsoft.Win32.OpenFileDialog {
+                Title = "Select the file you downloaded from SoundCloud",
+                Filter = "Audio files|*.wav;*.flac;*.mp3;*.m4a;*.aac;*.ogg;*.opus;*.aif;*.aiff;*.wma;*.alac",
+                CheckFileExists = true
+            };
+            try {
+                if (dialog.ShowDialog(Window) == true) QueueFile(item, dialog.FileName);
+            } catch(Exception ex) { Notice(ex.Message); }
+        }
+        internal void QueueFile(Entry item, string file) {
+            if (item.Pending || !item.Track.IsSoundCloud || updating || closing || installing) return;
+            item.Track = new Track(item.Track.Id,item.Track.Format) { LocalSource=file };
+            item.State = State.Waiting; item.Error = null;
+            Paint(item,"Queued",-1); RefreshList(); ProcessQueue();
         }
 
         public View() {
@@ -214,11 +253,13 @@ namespace Fileshrd {
             Show("Placeholder",input.Text.Length==0);
             Label("Footer").Text=FooterText; Label("Footer").Foreground=Design.Brush("#ADB4B0");
             BorderColor();
-            int n=input.Text.Split('\n').Select(Links.Id).Where(id=>id!=null).Distinct().Count();
+            var ids=input.Text.Split('\n').Select(Links.Id).Where(id=>id!=null).Distinct().ToList();
+            if (ids.Any(Links.IsSoundCloud)) Label("Footer").Text="SoundCloud tracks need the creator’s Download file option.";
+            int n=ids.Count;
             Label("SaveText").Text=n>1?"Save "+n+" audio files":"Save audio";
         }
         void Append(string text) {
-            if(String.IsNullOrWhiteSpace(text)){Warn("Copy a video link first, then click Paste."); return;}
+            if(String.IsNullOrWhiteSpace(text)){Warn("Copy a link first, then click Paste."); return;}
             string next=String.IsNullOrWhiteSpace(input.Text)?text.Trim():input.Text.TrimEnd()+Environment.NewLine+text.Trim();
             if(next.Length>input.MaxLength){Warn("Paste fewer links at a time."); return;}
             input.Text=next;
@@ -243,11 +284,13 @@ namespace Fileshrd {
         }
         void RefreshList() {
             int pending=items.Count(i=>i.Pending);
+            int manual=items.Count(i=>i.State==State.NeedsFile);
             int saved=items.Count(i=>i.State==State.Saved);
             int failed=items.Count(i=>i.State==State.Failed);
             int canceled=items.Count(i=>i.State==State.Cancelled);
             var parts=new List<string>();
             if(pending>0) parts.Add(pending+" pending");
+            if(manual>0) parts.Add(manual+" awaiting file");
             if(saved>0) parts.Add(saved+" saved");
             if(failed>0) parts.Add(failed+" failed");
             if(canceled>0) parts.Add(canceled+" canceled");
@@ -255,6 +298,7 @@ namespace Fileshrd {
             Label("Count").Text=items.Count.ToString();
             Show("Badge",items.Count>0);
             Show("Empty",items.Count==0);
+            Btn("Clear").Content=manual>0?"Clear inactive":"Clear finished";
             Show("Clear",items.Count>pending);
             Show("CancelAll",pending>0);
             Btn("Update").Content=Tools.Ready?"Update yt-dlp":"Set up audio tools";
@@ -268,7 +312,7 @@ namespace Fileshrd {
             List<string> ids;
             try {ids=Links.Parse(input.Text);}
             catch(FormatException ex){ Warn(ex.Message); return; }
-            var add=ids.Where(id=>!items.Any(i=>i.Pending && i.Track.Id==id && i.Track.Format==format && i.Folder==folder)).ToList();
+            var add=ids.Where(id=>!items.Any(i=>(i.Pending || i.State==State.NeedsFile) && i.Track.Id==id && i.Track.Format==format && i.Folder==folder)).ToList();
             if(add.Count==0) {Warn("These links are already in Downloads.");return;}
             if (!ConfirmSetup()) return;
             foreach(string id in add) Add(new Track(id,format),folder);
@@ -305,13 +349,18 @@ namespace Fileshrd {
             item.Action=new Button();
             item.Other.Click += (s,e)=>{
                 if(item.State==State.Saved) OpenFile(item,true);
+                else if(item.State==State.NeedsFile) OpenTrack(item);
                 else if(item.State==State.Failed) Notice(item.Error);
             };
             item.Action.Click += (s,e)=>{
                 if(item.Pending) Cancel(item);
                 else if(item.State==State.Saved) OpenFile(item,false);
-                else if(!updating && !closing) {
+                else if(!updating && !closing && !installing) {
                     if(!ConfirmSetup()) return;
+                    if(item.State==State.NeedsFile || item.Track.LocalSource!=null) {
+                        if (item.State==State.Failed) item.Folder=folder;
+                        ChooseSource(item); return;
+                    }
                     item.Track=new Track(item.Track.Id,item.Track.Format);
                     item.State=State.Waiting; item.Error=null; item.Folder=folder;
                     Paint(item,"Queued",-1); RefreshList(); ProcessQueue();
@@ -326,16 +375,21 @@ namespace Fileshrd {
             bool done=i.State==State.Saved, bad=i.State==State.Failed, active=i.State==State.Active;
             i.Title.Text=i.Track.Title;
             i.Title.ToolTip=done?i.Track.FileName:i.Track.Title;
+            bool manual=i.State==State.NeedsFile;
+            bool choose=manual || (!done && !i.Pending && i.Track.LocalSource!=null);
             i.Text.Text=(done?"":i.Track.Format+"   ·   ")+status;
+            i.Text.TextWrapping=manual?TextWrapping.Wrap:TextWrapping.NoWrap;
             i.Text.Foreground=Design.Brush(bad?Warning:done?Success:Muted);
             i.Text.ToolTip=i.Text.Text;
             i.Bar.Visibility=active?Visibility.Visible:Visibility.Collapsed;
             i.Bar.IsIndeterminate=active && pct<0;
             i.Bar.Value=Math.Min(100,Math.Max(0,pct));
-            i.Action.Content=done?"Open":i.Pending?"Cancel":"Retry";
-            i.Action.ToolTip=done?"Open with your default player":i.Pending?"Cancel this link":"Retry using the current save folder";
-            i.Other.Visibility=done||bad?Visibility.Visible:Visibility.Collapsed;
-            i.Other.Content=done?"Show in folder":"Details";
+            i.Action.Content=done?"Open":i.Pending?"Cancel":choose?"Choose file":"Retry";
+            i.Action.ToolTip=done?"Open with your default player":i.Pending?"Cancel this link":
+                choose?"Select the audio you downloaded from SoundCloud":"Retry using the current save folder";
+            i.Other.Visibility=done||bad||manual?Visibility.Visible:Visibility.Collapsed;
+            i.Other.Content=done?"Show in folder":manual?"Open track":"Details";
+            i.Other.ToolTip=manual?"Open this track on SoundCloud in your browser":null;
         }
         void Cancel(Entry item) {
             if(item.State==State.Waiting) {
@@ -350,10 +404,17 @@ namespace Fileshrd {
         void CancelAll() {
             foreach(var entry in items.Where(i=>i.Pending).ToList()) Cancel(entry);
         }
-        static string Friendly(Exception ex) {
+        static string Friendly(Exception ex, Track track) {
             string s=ex.Message.ToLowerInvariant();
             if(ex is UnauthorizedAccessException || s.Contains("access is denied")) return "Choose a writable save folder.";
             if(ex is PathTooLongException) return "Choose a shorter save folder path.";
+            if(ex is FormatException) return ex.Message;
+            if(track.IsSoundCloud) {
+                if(s.Contains("timed out") || s.Contains("connection")) return "Check your connection and retry.";
+                if(s.Contains("429")) return "SoundCloud is busy. Try again later.";
+                if(track.LocalSource!=null && ex is InvalidOperationException) return "Check the audio file. See Details.";
+                return "Couldn’t save this track. See Details.";
+            }
             if(s.Contains("private video")) return "This video is private.";
             if(s.Contains("sign in")||s.Contains("age-restricted")) return "YouTube requires sign-in for this request.";
             if(s.Contains("unavailable")||s.Contains("not available")) return "Video or audio is unavailable.";
@@ -374,7 +435,7 @@ namespace Fileshrd {
                     item.State=State.Active;
                     using(var stop=new CancellationTokenSource()) {
                         item.Stop=stop;
-                        Paint(item,Tools.Ready?"Reading video details…":"Preparing audio tools for first use…",-1);
+                        Paint(item,Tools.Ready?"Preparing audio…":"Preparing audio tools for first use…",-1);
                         RefreshList();
                         item.Row.BringIntoView();
                         try {
@@ -399,14 +460,21 @@ namespace Fileshrd {
                             string size=track.Bytes>=1048576?(track.Bytes/1048576.0).ToString("0.0")+" MB":Math.Ceiling(track.Bytes/1024.0)+" KB";
                             if(duration.TotalSeconds>0) details+="   ·   "+duration.ToString(duration.TotalHours>=1?@"h\:mm\:ss":@"m\:ss");
                             Paint(item,"Saved   ·   "+details+"   ·   "+size,100);
+                        } catch(SoundCloudFileRequired) {
+                            item.State=State.NeedsFile;
+                            Paint(item,"Open the track, sign in and select Download file if available. Then choose the saved file here.",0);
                         } catch(OperationCanceledException) {
                             item.State=State.Cancelled; Paint(item,"Canceled",0);
                         } catch(Exception ex) {
                             item.State=State.Failed;
                             string detail=ex.Message.Trim();
                             if(detail.Length>1300) detail="…"+detail.Substring(detail.Length-1300);
-                            item.Error=detail+"\n\nCheck that this video plays without signing in. For repeated errors, try About → Update yt-dlp.";
-                            Paint(item,Friendly(ex),0);
+                            string help=item.Track.IsSoundCloud ?
+                                (item.Track.LocalSource!=null ? "Choose a readable audio file from SoundCloud and check the save folder."
+                                    : "Use a public SoundCloud track with downloads enabled. For a share link, try the full track URL.") :
+                                "Check that this video plays without signing in. For repeated errors, try About → Update yt-dlp.";
+                            item.Error=detail+"\n\n"+help;
+                            Paint(item,Friendly(ex,item.Track),0);
                         } finally { item.Stop=null; }
                     }
                     RefreshList();

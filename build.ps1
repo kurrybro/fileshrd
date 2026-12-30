@@ -13,7 +13,7 @@ $framework = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
 if (!(Test-Path -LiteralPath $compiler)) { throw 'The 64-bit .NET Framework compiler is missing.' }
 $flags = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/warnaserror+')
-foreach ($assembly in 'System.Web','System.Web.Extensions','System.IO.Compression','System.IO.Compression.FileSystem','System.Xaml') {
+foreach ($assembly in 'System.Web','System.Web.Extensions','System.IO.Compression','System.IO.Compression.FileSystem','System.Xaml','System.Windows.Forms','System.Drawing') {
     $flags += "/r:$assembly.dll"
 }
 foreach ($assembly in 'PresentationCore','PresentationFramework','WindowsBase') {
@@ -42,7 +42,7 @@ try {
     $manifest = Get-Content -Raw -LiteralPath src\App.manifest
     $manifest.Replace('assemblyIdentity version="0.0.0.0"', "assemblyIdentity version=""$Version.0""") |
         Set-Content build\App.manifest -Encoding utf8
-    $worker = @('/t:winexe','/r:System.Windows.Forms.dll','updater\Swap.cs')
+    $worker = @('/t:winexe','updater\Swap.cs')
     Invoke-FileshrdStep $compiler ($flags + @('/out:build\Swap.exe') + $worker)
     $sources = @('build\Version.cs') + @(Get-ChildItem -LiteralPath src -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
     Invoke-FileshrdStep $compiler ($flags + $resources + @('/t:winexe','/out:dist\fileshrd.exe','/main:Fileshrd.Program') + $sources)

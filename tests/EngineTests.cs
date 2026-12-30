@@ -16,8 +16,66 @@ namespace Fileshrd {
             if (!ok) throw new Exception("Failed " + name);
             Console.WriteLine("Passed " + name);
         }
+        const string TrackLink = "https://soundcloud.com/test-artist/silent_track";
+        static void TestLinks(string video) {
+            string shortUrl="https://on.soundcloud.com/K8abC";
+            var ids=Links.Parse("youtu.be/"+video+"\nm.soundcloud.com/test-artist/silent_track?si=abc\n"+
+                "https://www.soundcloud.com/Test-Artist/silent_track/#t=40\n"+shortUrl+"?ref=share");
+            Check(ids.SequenceEqual(new[]{video,TrackLink,shortUrl}), "mixed batch, SoundCloud normalization and share token case");
+            Check(Links.TrackUrl(shortUrl, link=>TrackLink+"?utm_source=copy")==TrackLink, "short link resolves to a track");
+            foreach(var other in new[]{"https://example.org/a/b", "https://youtu.be/"+video, shortUrl, "https://soundcloud.com/a/sets/list"}) {
+                bool rejected=false;
+                try { Links.TrackUrl(shortUrl,link=>other); } catch(FormatException) { rejected=true; }
+                Check(rejected,"rejected non-track redirect or loop");
+            }
+            Check(new[]{"https://soundcloud.com@example.com/a/b","https://soundcloud.com.evil.test/a/b",
+                "soundcloud.com/artist", "soundcloud.com/artist/sets/album", "soundcloud.com/artist/likes",
+                "soundcloud.com/discover/sets", "soundcloud.com/artist/song/s-private", "on.soundcloud.com/a/b",
+                "soundcloud.com/a/b%0a", "soundcloud.com/a/b --exec", "soundcloud.com:9000/a/b"}.All(x=>Links.Id(x)==null),
+                "rejected SoundCloud profiles, playlists, private links and malformed URLs");
+            var engine = new Audio(".",CancellationToken.None,(msg,p)=>{});
+            foreach(Format format in Enum.GetValues(typeof(Format))) {
+                var sc = engine.DownloadArguments(new Track(TrackLink,format));
+                Check(sc.Last()==TrackLink && sc[Array.IndexOf(sc,"-f")+1]=="download" &&
+                    sc.Contains("--no-playlist") && !sc.Contains("bestaudio/best"), "creator download only for "+format);
+            }
+            var yt=engine.DownloadArguments(new Track(video,Format.Original));
+            Check(yt.Last()=="https://www.youtube.com/watch?v="+video && yt.Contains("bestaudio/best"),"YouTube source");
+            Check(Audio.NeedsBrowser("ERROR: Requested format is not available") &&
+                Audio.NeedsBrowser("Original download format is only available for registered users") &&
+                !Audio.NeedsBrowser("HTTP error 429"),"browser handoff");
+        }
+
+        static void SoundCloudMedia(Audio engine, string root, string bin) {
+            var folder=Directory.CreateDirectory(Path.Combine(root,"soundcloud")).FullName;
+            var input=Path.Combine(folder,"Test original.wav");
+            Ffmpeg(bin,folder,"-f","lavfi","-i","anullsrc=r=44100:cl=stereo:d=2","-metadata","title=Silent fixture","-c:a","pcm_s24le",input);
+            var original=File.ReadAllBytes(input);
+            // Run the real selector on local metadata. File URLs are enabled only in this fixture.
+            var fixture=new { id="1", title="Silent fixture", extractor="soundcloud", extractor_key="Soundcloud",
+                webpage_url=TrackLink, formats=new[] {
+                    new {format_id="download",url=new Uri(input).AbsoluteUri,ext="wav",vcodec="none",acodec="pcm_s24le"},
+                    new {format_id="http_mp3",url=new Uri(input+".missing").AbsoluteUri,ext="mp3",vcodec="none",acodec="mp3"}
+                }};
+            string info=Path.Combine(folder,"test.info.json");
+            File.WriteAllText(info,new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(fixture));
+            var sc=engine.DownloadArguments(new Track(TrackLink,Format.Original));
+            Runner.Run(Path.Combine(bin,"yt-dlp.exe"),sc.Take(sc.Length-2).Concat(new[]{"--enable-file-urls","--load-info-json",info}),
+                folder,CancellationToken.None,null,60);
+            Check(File.ReadAllBytes(Path.Combine(folder,"input.wav")).SequenceEqual(original),"original selected from offline SoundCloud metadata");
+            foreach(Format format in Enum.GetValues(typeof(Format))) {
+                var track=new Track(TrackLink,format) { LocalSource=input };
+                engine.Save(track,folder);
+                Check(track.Duration>1.9 && track.Bytes>0 && track.FileName!=input && File.Exists(input), "SoundCloud file import "+format);
+                if (format==Format.Original)
+                    Check(Path.GetExtension(track.FileName)==".wav" && original.SequenceEqual(File.ReadAllBytes(track.FileName)),
+                        "SoundCloud original is byte-for-byte identical");
+            }
+        }
+
         public static void Main(string[] args) {
             string id = "DTi8wZ1a1TA";
+            TestLinks(id);
             Check(Links.Parse("https://youtu.be/" + id + "?si=abc\r\nmusic.youtube.com/watch?list=ABC&v=" + id +
                 "\r\nhttps://m.youtube.com/shorts/" + id + "?t=30\nhttps://www.youtube-nocookie.com/embed/"+id).SequenceEqual(new[]{id}), "batch and duplicate handling");
             Check(new[]{"file:///c:/stuff", "https://www.youtube.com.example.com/watch?v="+id,"https://youtube.com@evil.com/"+id,
@@ -28,6 +86,7 @@ namespace Fileshrd {
             var bin = Path.GetFullPath(args[1]);
             Directory.CreateDirectory(root);
             var engine = new Audio(bin, CancellationToken.None, (s,p)=>Console.WriteLine("{0} {1:F0}", s,p));
+            SoundCloudMedia(engine,root,bin);
             string input = Path.Combine(root,"clip.webm");
             if (!File.Exists(input)) Ffmpeg(bin,root,"-f","lavfi","-i","anullsrc=r=48000:cl=stereo:d=4","-ac","2","-c:a","libopus",input);
             var expected=AudioHash(bin,root,input,false);
